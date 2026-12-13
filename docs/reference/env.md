@@ -54,6 +54,7 @@
 | `REDIS_URL` | — | — | общий кэш и лимиты для нескольких экземпляров |
 | `INTERNAL_API_SECRET` | — | — | ключ внутренних вызовов между ботом и бэкендом |
 | `INTERNAL_API_BACKEND_URL` | — | `http://web-backend:8081` | адрес бэкенда для этих вызовов |
+| `SUPPORT_CARD_CHATS` | — | `NOTIFICATIONS_CHAT_ID` | чаты, куда support-бот может запросить карточку клиента (`/internal/support-card`) |
 
 ## Внешний API
 

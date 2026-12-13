@@ -15,8 +15,11 @@ from fastapi.responses import JSONResponse
 from aiogram import Bot
 
 from shared.logger import logger
+from src.services.support_card import router as support_card_router
 
 app = FastAPI(title="Remnawave Admin Bot Callbacks")
+# Карточка пользователя панели в чате поддержки (запрос от support-бота).
+app.include_router(support_card_router)
 
 
 def _verify_internal_secret(request: Request) -> bool:
