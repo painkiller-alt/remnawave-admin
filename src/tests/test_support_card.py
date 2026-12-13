@@ -5,9 +5,10 @@ Support-бот платформы зовёт ручку сервер-серве�
 сообщение уходит в нужный топик ответом на /get без дублей.
 """
 import asyncio
+import contextlib
 import sys
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from types import ModuleType, SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi import FastAPI
@@ -183,3 +184,50 @@ def test_nav_rows_are_stripped_and_empty_rows_dropped():
         ["user:u-1:disable", "user:u-1:reset"],
         ["ucfg:u-1"],
     ]
+
+
+def test_render_card_sets_i18n_context(monkeypatch):
+    """В HTTP-запросе нет i18n-middleware, поэтому инстанс I18n ставим сами.
+
+    gettext() берёт переводчик из ContextVar ``I18n.set_current``; одного
+    ``use_locale`` мало, и без этого карточка падала с LookupError
+    «I18n context is not set» — backend отдавал 502 вместо профиля.
+    """
+    from aiogram.utils.i18n import I18n
+
+    from src.utils import i18n as i18n_module
+
+    # package src.handlers тянет все роутеры и под мокнутым aiogram не
+    # импортируется — подменяем сам модуль, который _render_card импортирует.
+    handlers_pkg = ModuleType("src.handlers")
+    users_module = ModuleType("src.handlers.users")
+    users_module._user_detail_uuid = AsyncMock(return_value="u-1")
+    handlers_pkg.users = users_module
+    keyboards_pkg = ModuleType("src.keyboards")
+    kb_module = ModuleType("src.keyboards.user_actions")
+    kb_module.user_actions_keyboard = lambda *a, **kw: SimpleNamespace(inline_keyboard=[])
+    keyboards_pkg.user_actions = kb_module
+    for name, module in (
+        ("src.handlers", handlers_pkg),
+        ("src.handlers.users", users_module),
+        ("src.keyboards", keyboards_pkg),
+        ("src.keyboards.user_actions", kb_module),
+    ):
+        monkeypatch.setitem(sys.modules, name, module)
+
+    sentinel = SimpleNamespace(default_locale="ru")
+    sentinel.use_locale = MagicMock(return_value=contextlib.nullcontext())
+    monkeypatch.setattr(i18n_module, "get_i18n", lambda: sentinel)
+    monkeypatch.setattr(I18n, "set_current", MagicMock(return_value="token"))
+    monkeypatch.setattr(I18n, "reset_current", MagicMock())
+
+    text, _keyboard = asyncio.run(
+        support_card._render_card(
+            {"response": {"username": "ivan", "status": "ACTIVE"}},
+            SimpleNamespace(username="adm"),
+        )
+    )
+
+    assert text
+    I18n.set_current.assert_called_once_with(sentinel)
+    I18n.reset_current.assert_called_once_with("token")

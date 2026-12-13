@@ -139,6 +139,7 @@ async def _load_user(query: str) -> dict:
 async def _render_card(user: dict, admin, context: str = "") -> tuple[str, Any]:
     """Текст и клавиатура карточки — ровно как в приватном профиле."""
     from aiogram.types import InlineKeyboardMarkup
+    from aiogram.utils.i18n import I18n
     from aiogram.utils.i18n import gettext as _
 
     from src.handlers.users import _user_detail_uuid
@@ -151,11 +152,16 @@ async def _render_card(user: dict, admin, context: str = "") -> tuple[str, Any]:
     status = info.get("status", "UNKNOWN")
     i18n = get_i18n()
 
-    # Вне апдейта i18n-контекста нет, а обе функции берут переводы через
-    # local gettext — без явной локали текст останется ключами.
-    with i18n.use_locale(i18n.default_locale):
-        text = build_user_summary(user, _)
-        keyboard = user_actions_keyboard(uuid, status, back_to=None, admin=admin)
+    # HTTP-запрос не проходит через i18n-middleware, а gettext() берёт инстанс
+    # I18n из ContextVar (I18n.set_current), а не из use_locale. Без этого
+    # build_user_summary падает с «I18n context is not set».
+    token = I18n.set_current(i18n)
+    try:
+        with i18n.use_locale(i18n.default_locale):
+            text = build_user_summary(user, _)
+            keyboard = user_actions_keyboard(uuid, status, back_to=None, admin=admin)
+    finally:
+        I18n.reset_current(token)
 
     if context:
         text = f"{text}\n\n<i>{html.escape(context)[:300]}</i>"
