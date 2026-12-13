@@ -14,7 +14,14 @@ Support-бот платформы знает контекст обращения
 Безопасность: секрет (``INTERNAL_API_SECRET``), allowlist чатов
 (``SUPPORT_CARD_CHATS``) и проверка, что актор — админ бота. В карточке
 есть ``subscriptionUrl`` и UUID, поэтому чаты ограничиваем явно.
+
+Время ответа ограничено ``SUPPORT_CARD_TIMEOUT_SEC`` (по умолчанию 10 с):
+клиент internal API ходит в панель с read-таймаутом 60 с и повторами, а
+support-бот ждёт ответа считанные секунды. Без дедлайна запрос висел до
+таймаута вызывающей стороны, и оператор видел «панель не ответила» вместо
+понятной причины.
 """
+import asyncio
 import html
 import os
 import secrets
@@ -32,6 +39,17 @@ router = APIRouter()
 _CARD_TTL_SEC = 120
 _CARD_CACHE_MAX = 200
 _card_cache: dict[str, tuple[float, int]] = {}
+
+
+def _deadline_sec() -> float:
+    """Сколько секунд ждём панель и Telegram, прежде чем ответить ошибкой."""
+    raw = os.environ.get("SUPPORT_CARD_TIMEOUT_SEC", "")
+    try:
+        value = float(raw) if raw else 10.0
+    except ValueError:
+        value = 10.0
+    return value if 1.0 <= value <= 30.0 else 10.0
+
 
 
 def _verify_secret(request: Request) -> bool:
@@ -212,13 +230,26 @@ async def support_card(request: Request):
 
     from shared.internal_api import ApiClientError, NotFoundError
 
+    deadline = _deadline_sec()
+    started = time.monotonic()
     try:
-        user = await _load_user(query)
+        async with asyncio.timeout(deadline):
+            user = await _load_user(query)
+    except (TimeoutError, asyncio.TimeoutError):
+        logger.error(
+            "Support card: panel lookup for %s timed out after %.1fs",
+            query, time.monotonic() - started,
+        )
+        raise HTTPException(status_code=504, detail="Panel did not answer in time")
     except (ValueError, NotFoundError):
         raise HTTPException(status_code=404, detail="User not found")
     except ApiClientError as exc:
         logger.error("Support card: panel error for %s: %s", query, exc)
         raise HTTPException(status_code=502, detail="Panel is unavailable")
+    logger.info(
+        "Support card: panel lookup for %s took %.2fs",
+        query, time.monotonic() - started,
+    )
 
     try:
         text, keyboard = await _render_card(user, admin, str(body.get("context") or ""))
@@ -242,14 +273,21 @@ async def support_card(request: Request):
         reply_parameters = ReplyParameters(message_id=reply_id, allow_sending_without_reply=True)
 
     try:
-        message = await bot.send_message(
-            chat_id,
-            text,
-            parse_mode="HTML",
-            reply_markup=keyboard,
-            message_thread_id=int(topic_id) if topic_id else None,
-            reply_parameters=reply_parameters,
+        async with asyncio.timeout(deadline):
+            message = await bot.send_message(
+                chat_id,
+                text,
+                parse_mode="HTML",
+                reply_markup=keyboard,
+                message_thread_id=int(topic_id) if topic_id else None,
+                reply_parameters=reply_parameters,
+            )
+    except (TimeoutError, asyncio.TimeoutError):
+        logger.error(
+            "Support card: Telegram send to chat %s timed out after %.1fs",
+            chat_id, deadline,
         )
+        raise HTTPException(status_code=504, detail="Telegram did not answer in time")
     except Exception as exc:  # noqa: BLE001 — Telegram ответит причиной
         logger.exception("Support card: send failed to chat %s: %s", chat_id, exc)
         raise HTTPException(status_code=502, detail="Telegram rejected the message")

@@ -4,6 +4,7 @@ Support-бот платформы зовёт ручку сервер-серве�
 бот — поэтому проверяем и защиту (секрет, allowlist, админ), и то, что
 сообщение уходит в нужный топик ответом на /get без дублей.
 """
+import asyncio
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -101,6 +102,26 @@ def test_unknown_user_returns_404(client, monkeypatch):
     monkeypatch.setattr(support_card, "_load_user", AsyncMock(side_effect=ValueError("not found")))
     resp = client.post("/internal/support-card", json=_payload(), headers={"X-Internal-Api-Secret": SECRET})
     assert resp.status_code == 404
+
+
+def test_slow_panel_returns_504_instead_of_hanging(client, monkeypatch):
+    """Панель может отвечать до 60 с с повторами — карточка должна сдаваться раньше.
+
+    Иначе support-бот получает таймаут своего запроса и пишет «панель не
+    ответила» без причины, а оператор ждёт 15+ секунд.
+    """
+    async def slow_load(*_args, **_kwargs):
+        await asyncio.sleep(1)
+        return {"response": {"username": "ivan"}}
+
+    monkeypatch.setattr(support_card, "_resolve_admin", AsyncMock(return_value=SimpleNamespace(username="adm", account_id=None)))
+    monkeypatch.setattr(support_card, "_load_user", slow_load)
+    monkeypatch.setattr(support_card, "_deadline_sec", lambda: 0.05)
+
+    resp = client.post("/internal/support-card", json=_payload(), headers={"X-Internal-Api-Secret": SECRET})
+
+    assert resp.status_code == 504
+    client.app.state.bot.send_message.assert_not_awaited()
 
 
 def test_card_is_sent_to_topic_as_reply(client, monkeypatch):
