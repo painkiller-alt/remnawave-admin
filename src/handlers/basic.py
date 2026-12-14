@@ -157,6 +157,11 @@ from src.handlers.state import (
 router = Router(name="basic")
 
 
+def _prompt_text(key: str, **kwargs) -> str:
+    """Переводит промпт и экранирует значения для parse_mode="HTML"."""
+    return _(key).format(**{name: _esc(value) for name, value in kwargs.items()})
+
+
 # Все обработчики команд перенесены в commands.py
 # Все callback-обработчики перенесены в соответствующие модули:
 # - users.py: menu:create_user, user_create:, menu:find_user, user_search:view:, user:, user_edit:, uef:, user_configs:, user_sub_link:, user_happ_link:, user_stats:*
@@ -207,7 +212,7 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
             ctx["stage"] = "login_url"
             PENDING_INPUT[user_id] = ctx
             await callback.message.edit_text(
-                _("provider.prompt_login_url").format(name=data.get("name", ""), favicon="—"),
+                _prompt_text("provider.prompt_login_url", name=data.get("name", ""), favicon="—"),
                 reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_create:login_url"),
                 parse_mode="HTML"
             )
@@ -229,7 +234,7 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
             ctx["stage"] = "favicon"
             PENDING_INPUT[user_id] = ctx
             await callback.message.edit_text(
-                _("provider.prompt_update_favicon").format(
+                _prompt_text("provider.prompt_update_favicon",
                     current_name=data["name"],
                     current_favicon=data.get("current_favicon", "—") or "—"
                 ),
@@ -243,7 +248,7 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
             PENDING_INPUT[user_id] = ctx
             favicon_display = data["favicon"] if data["favicon"] else "—"
             await callback.message.edit_text(
-                _("provider.prompt_update_login_url").format(
+                _prompt_text("provider.prompt_update_login_url",
                     current_name=data.get("name", ""),
                     current_favicon=favicon_display,
                     current_login_url=data.get("current_login_url", "—") or "—"
@@ -291,14 +296,15 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
             ctx["stage"] = "country"
             PENDING_INPUT[user_id] = ctx
             await callback.message.edit_text(
-                _("node.prompt_country").format(
+                _prompt_text("node.prompt_country",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port="—",
                     profile_name=data.get("profile_name", ""),
                     inbounds_count=len(data.get("selected_inbounds", []))
                 ),
-                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:country")
+                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:country"),
+                parse_mode="HTML",
             )
         elif stage == "country":
             data["country_code"] = None
@@ -310,7 +316,7 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
                 providers = providers_data.get("response", {}).get("providers", [])
                 keyboard = _node_providers_keyboard(providers) if providers else input_keyboard(action, allow_skip=True, skip_callback="nodes:select_provider:none")
                 await callback.message.edit_text(
-                    _("node.prompt_provider").format(
+                    _prompt_text("node.prompt_provider",
                         name=data.get("name", ""),
                         address=data.get("address", ""),
                         port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -318,14 +324,15 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
                         profile_name=data.get("profile_name", ""),
                         inbounds_count=len(data.get("selected_inbounds", []))
                     ),
-                    reply_markup=keyboard
+                    reply_markup=keyboard,
+                    parse_mode="HTML",
                 )
             except Exception:
                 data["provider_uuid"] = None
                 ctx["stage"] = "traffic_tracking"
                 PENDING_INPUT[user_id] = ctx
                 await callback.message.edit_text(
-                    _("node.prompt_traffic_tracking").format(
+                    _prompt_text("node.prompt_traffic_tracking",
                         name=data.get("name", ""),
                         address=data.get("address", ""),
                         port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -334,14 +341,15 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
                         profile_name=data.get("profile_name", ""),
                         inbounds_count=len(data.get("selected_inbounds", []))
                     ),
-                    reply_markup=_node_yes_no_keyboard("node_create", "traffic_tracking")
+                    reply_markup=_node_yes_no_keyboard("node_create", "traffic_tracking"),
+                    parse_mode="HTML",
                 )
         elif stage == "traffic_limit":
             data["traffic_limit_bytes"] = None
             ctx["stage"] = "notify_percent"
             PENDING_INPUT[user_id] = ctx
             await callback.message.edit_text(
-                _("node.prompt_notify_percent").format(
+                _prompt_text("node.prompt_notify_percent",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -352,14 +360,15 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
                     tracking=_("node.yes") if data.get("is_traffic_tracking_active") else _("node.no"),
                     traffic_limit="—"
                 ),
-                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:notify_percent")
+                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:notify_percent"),
+                parse_mode="HTML",
             )
         elif stage == "notify_percent":
             data["notify_percent"] = None
             ctx["stage"] = "traffic_reset_day"
             PENDING_INPUT[user_id] = ctx
             await callback.message.edit_text(
-                _("node.prompt_traffic_reset_day").format(
+                _prompt_text("node.prompt_traffic_reset_day",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -371,14 +380,15 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
                     traffic_limit=format_bytes(data["traffic_limit_bytes"]) if data.get("traffic_limit_bytes") else "—",
                     notify_percent="—"
                 ),
-                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:traffic_reset_day")
+                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:traffic_reset_day"),
+                parse_mode="HTML",
             )
         elif stage == "traffic_reset_day":
             data["traffic_reset_day"] = None
             ctx["stage"] = "consumption_multiplier"
             PENDING_INPUT[user_id] = ctx
             await callback.message.edit_text(
-                _("node.prompt_consumption_multiplier").format(
+                _prompt_text("node.prompt_consumption_multiplier",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -391,14 +401,15 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
                     notify_percent=str(data["notify_percent"]) if data.get("notify_percent") is not None else "—",
                     reset_day="—"
                 ),
-                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:consumption_multiplier")
+                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:consumption_multiplier"),
+                parse_mode="HTML",
             )
         elif stage == "consumption_multiplier":
             data["consumption_multiplier"] = None
             ctx["stage"] = "tags"
             PENDING_INPUT[user_id] = ctx
             await callback.message.edit_text(
-                _("node.prompt_tags").format(
+                _prompt_text("node.prompt_tags",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -412,7 +423,8 @@ async def cb_input_skip(callback: CallbackQuery) -> None:
                     reset_day=str(data["traffic_reset_day"]) if data.get("traffic_reset_day") else "—",
                     multiplier="—"
                 ),
-                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:tags")
+                reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:tags"),
+                parse_mode="HTML",
             )
         elif stage == "tags":
             data["tags"] = None

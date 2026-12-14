@@ -14,7 +14,7 @@ from src.keyboards.navigation import NavTarget, input_keyboard, nav_row
 from src.keyboards.providers_menu import providers_menu_keyboard
 from src.utils.auth import BotAdmin, resolve_admin
 from shared.internal_api import ApiClientError, UnauthorizedError, internal_api_client
-from src.utils.formatters import build_billing_history, build_billing_nodes, build_infra_providers, format_datetime
+from src.utils.formatters import _esc, build_billing_history, build_billing_nodes, build_infra_providers, format_datetime
 from shared.logger import logger
 
 # Функции перенесены из basic.py
@@ -107,7 +107,7 @@ async def _fetch_billing_stats_text() -> str:
     records = data.get("response", {}).get("records", [])
 
     if not records:
-        return f"*{_('billing.stats_title')}*\n\n{_('billing.empty')}"
+        return f"<b>{_('billing.stats_title')}</b>\n\n{_('billing.empty')}"
 
     total_amount = sum(float(rec.get("amount", 0)) for rec in records)
     total_records = len(records)
@@ -125,17 +125,17 @@ async def _fetch_billing_stats_text() -> str:
     sorted_providers = sorted(by_provider.items(), key=lambda x: x[1]["amount"], reverse=True)
 
     lines = [
-        f"*{_('billing.stats_title')}*",
+        f"<b>{_('billing.stats_title')}</b>",
         "",
-        f"*{_('billing.stats_summary')}*",
-        f"  {_('billing.stats_total_amount').format(amount=f'*{total_amount:.2f}*')}",
-        f"  {_('billing.stats_total_records').format(count=f'*{total_records}*')}",
+        f"<b>{_('billing.stats_summary')}</b>",
+        f"  {_('billing.stats_total_amount').format(amount=f'<b>{total_amount:.2f}</b>')}",
+        f"  {_('billing.stats_total_records').format(count=f'<b>{total_records}</b>')}",
         "",
-        f"*{_('billing.stats_by_provider')}*",
+        f"<b>{_('billing.stats_by_provider')}</b>",
     ]
 
     for provider_name, stats in sorted_providers[:10]:
-        lines.append(_("billing.stats_by_provider_line").format(provider_name=provider_name, count=stats['count'], amount=stats['amount']))
+        lines.append(_("billing.stats_by_provider_line").format(provider_name=_esc(provider_name), count=stats['count'], amount=stats['amount']))
 
     if len(sorted_providers) > 10:
         lines.append("")
@@ -153,7 +153,7 @@ async def _fetch_billing_nodes_stats_text() -> str:
         stats = resp.get("stats", {}) or {}
 
         if not nodes:
-            return f"*{_('billing_nodes.stats_title')}*\n\n{_('billing_nodes.empty')}"
+            return f"<b>{_('billing_nodes.stats_title')}</b>\n\n{_('billing_nodes.empty')}"
 
         # Группируем по провайдерам
         by_provider: dict[str, dict] = {}
@@ -183,18 +183,18 @@ async def _fetch_billing_nodes_stats_text() -> str:
         total_val = stats.get("totalSpent", "—")
 
         lines = [
-            f"*{_('billing_nodes.stats_title')}*",
+            f"<b>{_('billing_nodes.stats_title')}</b>",
             "",
-            f"*{_('billing_nodes.stats_summary')}*",
-            f"  {_('billing_nodes.stats_text').format(upcoming=f'*{upcoming_val}*', month=f'`{month_val}`', total=f'*{total_val}*')}",
+            f"<b>{_('billing_nodes.stats_summary')}</b>",
+            f"  {_('billing_nodes.stats_text').format(upcoming=f'<b>{_esc(upcoming_val)}</b>', month=f'<code>{_esc(month_val)}</code>', total=f'<b>{_esc(total_val)}</b>')}",
             "",
-            f"*{_('billing_nodes.stats_by_provider')}*",
+            f"<b>{_('billing_nodes.stats_by_provider')}</b>",
         ]
 
         # Сортируем по количеству нод
         sorted_providers = sorted(by_provider.items(), key=lambda x: x[1]["count"], reverse=True)
         for provider_name, provider_stats in sorted_providers[:10]:
-            lines.append(_("billing_nodes.stats_by_provider_line").format(provider_name=provider_name, count=provider_stats['count']))
+            lines.append(_("billing_nodes.stats_by_provider_line").format(provider_name=_esc(provider_name), count=provider_stats['count']))
 
         if len(sorted_providers) > 10:
             lines.append("")
@@ -250,7 +250,7 @@ async def _handle_provider_input(message: Message, ctx: dict, admin: BotAdmin | 
                 PENDING_INPUT[user_id] = ctx
                 await _send_clean_message(
                     message,
-                    _("provider.prompt_favicon").format(name=data["name"]),
+                    _("provider.prompt_favicon").format(name=_esc(data["name"])),
                     reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_create:favicon"),
                     parse_mode="HTML",
                 )
@@ -264,7 +264,7 @@ async def _handle_provider_input(message: Message, ctx: dict, admin: BotAdmin | 
                 favicon_display = favicon if favicon else "—"
                 await _send_clean_message(
                     message,
-                    _("provider.prompt_login_url").format(name=data["name"], favicon=favicon_display),
+                    _("provider.prompt_login_url").format(name=_esc(data["name"]), favicon=_esc(favicon_display)),
                     reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_create:login_url"),
                     parse_mode="HTML",
                 )
@@ -300,7 +300,7 @@ async def _handle_provider_input(message: Message, ctx: dict, admin: BotAdmin | 
                 await _send_clean_message(
                     message,
                     _("provider.prompt_update_favicon").format(
-                        current_name=data["name"], current_favicon=data.get("current_favicon", "—") or "—"
+                        current_name=_esc(data["name"]), current_favicon=_esc(data.get("current_favicon", "—") or "—")
                     ),
                     reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_update:favicon"),
                     parse_mode="HTML",
@@ -320,9 +320,9 @@ async def _handle_provider_input(message: Message, ctx: dict, admin: BotAdmin | 
                 await _send_clean_message(
                     message,
                     _("provider.prompt_update_login_url").format(
-                        current_name=data.get("name", ""),
-                        current_favicon=favicon_display,
-                        current_login_url=data.get("current_login_url", "—") or "—",
+                        current_name=_esc(data.get("name", "")),
+                        current_favicon=_esc(favicon_display),
+                        current_login_url=_esc(data.get("current_login_url", "—") or "—"),
                     ),
                     reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_update:login_url"),
                     parse_mode="HTML",
@@ -391,14 +391,14 @@ async def _handle_provider_input(message: Message, ctx: dict, admin: BotAdmin | 
             elif stage == "favicon":
                 await _send_clean_message(
                     message,
-                    _("provider.prompt_favicon").format(name=data.get("name", "")),
+                    _("provider.prompt_favicon").format(name=_esc(data.get("name", ""))),
                     reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_create:favicon"),
                     parse_mode="HTML",
                 )
             elif stage == "login_url":
                 await _send_clean_message(
                     message,
-                    _("provider.prompt_login_url").format(name=data.get("name", ""), favicon=data.get("favicon", "—")),
+                    _("provider.prompt_login_url").format(name=_esc(data.get("name", "")), favicon=_esc(data.get("favicon", "—"))),
                     reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_create:login_url"),
                     parse_mode="HTML",
                 )
@@ -408,7 +408,7 @@ async def _handle_provider_input(message: Message, ctx: dict, admin: BotAdmin | 
             if stage == "name":
                 await _send_clean_message(
                     message,
-                    _("provider.prompt_update_name").format(current_name=data.get("current_name", "")),
+                    _("provider.prompt_update_name").format(current_name=_esc(data.get("current_name", ""))),
                     reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_update:name"),
                     parse_mode="HTML",
                 )
@@ -416,8 +416,8 @@ async def _handle_provider_input(message: Message, ctx: dict, admin: BotAdmin | 
                 await _send_clean_message(
                     message,
                     _("provider.prompt_update_favicon").format(
-                        current_name=data.get("name", data.get("current_name", "")),
-                        current_favicon=data.get("current_favicon", "—") or "—",
+                        current_name=_esc(data.get("name", data.get("current_name", ""))),
+                        current_favicon=_esc(data.get("current_favicon", "—") or "—"),
                     ),
                     reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_update:favicon"),
                     parse_mode="HTML",
@@ -426,9 +426,9 @@ async def _handle_provider_input(message: Message, ctx: dict, admin: BotAdmin | 
                 await _send_clean_message(
                     message,
                     _("provider.prompt_update_login_url").format(
-                        current_name=data.get("name", data.get("current_name", "")),
-                        current_favicon=data.get("favicon", data.get("current_favicon", "—")) or "—",
-                        current_login_url=data.get("current_login_url", "—") or "—",
+                        current_name=_esc(data.get("name", data.get("current_name", ""))),
+                        current_favicon=_esc(data.get("favicon", data.get("current_favicon", "—")) or "—"),
+                        current_login_url=_esc(data.get("current_login_url", "—") or "—"),
                     ),
                     reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:provider_update:login_url"),
                     parse_mode="HTML",
@@ -472,7 +472,7 @@ async def _handle_billing_history_input(message: Message, ctx: dict, admin: BotA
                 PENDING_INPUT[user_id] = ctx
                 provider_name = ctx.get("provider_name", "—")
                 await _send_clean_message(
-                    message, _("billing.prompt_billed_at").format(provider_name=provider_name, amount=amount), reply_markup=input_keyboard(action), parse_mode="HTML"
+                    message, _("billing.prompt_billed_at").format(provider_name=_esc(provider_name), amount=_esc(amount)), reply_markup=input_keyboard(action), parse_mode="HTML"
                 )
                 return
 
@@ -482,7 +482,7 @@ async def _handle_billing_history_input(message: Message, ctx: dict, admin: BotA
                     provider_name = ctx.get("provider_name", "—")
                     amount = data.get("amount", 0)
                     await _send_clean_message(
-                        message, _("billing.prompt_billed_at").format(provider_name=provider_name, amount=amount), reply_markup=input_keyboard(action), parse_mode="HTML"
+                        message, _("billing.prompt_billed_at").format(provider_name=_esc(provider_name), amount=_esc(amount)), reply_markup=input_keyboard(action), parse_mode="HTML"
                     )
                     return
                 _admin = await resolve_admin(message.from_user.id)
@@ -538,7 +538,7 @@ async def _handle_billing_history_input(message: Message, ctx: dict, admin: BotA
                 provider_name = ctx.get("provider_name", "—")
                 amount = data.get("amount", 0)
                 await _send_clean_message(
-                    message, _("billing.prompt_billed_at").format(provider_name=provider_name, amount=amount), reply_markup=input_keyboard(action), parse_mode="HTML"
+                    message, _("billing.prompt_billed_at").format(provider_name=_esc(provider_name), amount=_esc(amount)), reply_markup=input_keyboard(action), parse_mode="HTML"
                 )
         elif action == "billing_history_create_amount":
             PENDING_INPUT[user_id] = ctx
@@ -693,7 +693,7 @@ async def cb_providers_actions(callback: CallbackQuery, admin: BotAdmin) -> None
                 },
             }
             await callback.message.edit_text(
-                _("provider.prompt_update_name").format(current_name=current_name),
+                _("provider.prompt_update_name").format(current_name=_esc(current_name)),
                 reply_markup=input_keyboard("provider_update", allow_skip=True, skip_callback="input:skip:provider_update:name"),
                 parse_mode="HTML",
             )

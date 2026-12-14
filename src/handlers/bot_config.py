@@ -16,6 +16,7 @@ from src.keyboards.bot_config_menu import (
     bot_config_menu_keyboard,
 )
 from src.utils.auth import BotAdmin
+from src.utils.formatters import _esc
 from shared.config_service import ConfigCategory, ConfigItem, config_service
 from shared.logger import logger
 
@@ -74,31 +75,32 @@ def _format_item_details(item: ConfigItem) -> str:
     display_value, source_label = _format_config_value(item)
 
     lines = [
-        f"*{item.display_name or item.key}*",
+        f"<b>{_esc(item.display_name or item.key)}</b>",
         "",
-        f"📝 {item.description or _('bot_config.no_description')}",
+        f"📝 {_esc(item.description or _('bot_config.no_description'))}",
         "",
-        f"*{_('bot_config.current_value')}:* `{display_value}`",
-        f"*{_('bot_config.source_label')}:* {source_label}",
+        f"<b>{_('bot_config.current_value')}:</b> <code>{_esc(display_value)}</code>",
+        f"<b>{_('bot_config.source_label')}:</b> {_esc(source_label)}",
     ]
 
     if item.env_var_name:
-        lines.append(f"*{_('bot_config.env_var')}:* `{item.env_var_name}`")
+        lines.append(f"<b>{_('bot_config.env_var')}:</b> <code>{_esc(item.env_var_name)}</code>")
 
     if item.default_value:
-        lines.append(f"*{_('bot_config.default_value')}:* `{item.default_value}`")
+        lines.append(f"<b>{_('bot_config.default_value')}:</b> <code>{_esc(item.default_value)}</code>")
 
     if item.options:
-        lines.append(f"*{_('bot_config.allowed_values')}:* {', '.join(f'`{o}`' for o in item.options)}")
+        options = ", ".join(f"<code>{_esc(o)}</code>" for o in item.options)
+        lines.append(f"<b>{_('bot_config.allowed_values')}:</b> {options}")
 
-    lines.append(f"*{_('bot_config.type_label')}:* `{item.value_type.value}`")
+    lines.append(f"<b>{_('bot_config.type_label')}:</b> <code>{_esc(item.value_type.value)}</code>")
 
     # Информация о .env значении (теперь не блокирует редактирование)
     if item.env_var_name:
         env_val = os.getenv(item.env_var_name)
         if env_val:
             lines.append("")
-            lines.append(_("bot_config.env_fallback").format(var=item.env_var_name))
+            lines.append(_("bot_config.env_fallback").format(var=_esc(item.env_var_name)))
 
     return "\n".join(lines)
 
@@ -108,7 +110,7 @@ def _format_item_details(item: ConfigItem) -> str:
 @router.callback_query(F.data == "menu:bot_config")
 async def show_bot_config_menu(callback: CallbackQuery, admin: BotAdmin) -> None:
     """Показывает главное меню конфигурации бота."""
-    text = f"*{_('bot_config.title')}*\n\n{_('bot_config.description')}"
+    text = f"<b>{_('bot_config.title')}</b>\n\n{_('bot_config.description')}"
     await _edit_text_safe(callback.message, text, reply_markup=bot_config_menu_keyboard(admin=admin), parse_mode="HTML")
 
 
@@ -127,12 +129,12 @@ async def show_config_categories(callback: CallbackQuery, admin: BotAdmin) -> No
         await callback.answer(_("bot_config.no_categories"), show_alert=True)
         return
 
-    text = f"*{_('bot_config.select_category')}*\n\n"
+    text = f"<b>{_('bot_config.select_category')}</b>\n\n"
     for cat in categories:
         emoji = CATEGORY_EMOJI.get(cat, "📁")
         name = _cat_name(cat)
         items = config_service.get_by_category(cat)
-        text += f"{emoji} *{name}* — {len(items)} настроек\n"
+        text += f"{emoji} <b>{_esc(name)}</b> — {len(items)} настроек\n"
 
     await _edit_text_safe(callback.message, text, reply_markup=bot_config_categories_keyboard(categories), parse_mode="HTML")
 
@@ -160,7 +162,7 @@ async def show_category_items(callback: CallbackQuery, admin: BotAdmin) -> None:
     emoji = CATEGORY_EMOJI.get(category, "📁")
     name = _cat_name(category)
 
-    text = f"*{emoji} {name}*\n\n"
+    text = f"<b>{emoji} {_esc(name)}</b>\n\n"
     text += _("bot_config.category_hint")
     text += "\n\n"
     text += _("bot_config.legend_env") + "\n"
@@ -237,9 +239,9 @@ async def request_config_input(callback: CallbackQuery, state: FSMContext, admin
     }
 
     hint = type_hints.get(item.value_type.value, _("bot_config.type_hint_fallback"))
-    text = f"*{_('bot_config.enter_value_prompt')}*\n\n"
-    text += f"*{_('bot_config.setting_label')}:* {item.display_name or item.key}\n"
-    text += f"*{_('bot_config.expected_type')}:* _{hint}_\n\n"
+    text = f"<b>{_('bot_config.enter_value_prompt')}</b>\n\n"
+    text += f"<b>{_('bot_config.setting_label')}:</b> {_esc(item.display_name or item.key)}\n"
+    text += f"<b>{_('bot_config.expected_type')}:</b> <i>{_esc(hint)}</i>\n\n"
     text += _("bot_config.send_value_or_cancel")
 
     await callback.message.edit_text(text, parse_mode="HTML")
@@ -275,8 +277,8 @@ async def process_config_input(message: Message, state: FSMContext) -> None:
         if value not in item.options:
             await message.answer(
                 _("bot_config.validation_invalid_value").format(
-                    value=value,
-                    allowed=", ".join(f"`{o}`" for o in item.options),
+                    value=_esc(value),
+                    allowed=", ".join(f"<code>{_esc(o)}</code>" for o in item.options),
                 ),
                 parse_mode="HTML"
             )
@@ -310,7 +312,7 @@ async def process_config_input(message: Message, state: FSMContext) -> None:
         }
         hint = type_hints.get(item.value_type.value, "")
         await message.answer(
-            _("bot_config.validation_error").format(value=value, hint=hint),
+            _("bot_config.validation_error").format(value=_esc(value), hint=_esc(hint)),
             parse_mode="HTML"
         )
         return
@@ -328,8 +330,8 @@ async def process_config_input(message: Message, state: FSMContext) -> None:
     if success:
         await message.answer(
             _("bot_config.saved_with_value").format(
-                name=item.display_name or item.key,
-                value=value,
+                name=_esc(item.display_name or item.key),
+                value=_esc(value),
             ),
             parse_mode="HTML"
         )
@@ -349,9 +351,9 @@ async def confirm_reset_config(callback: CallbackQuery, admin: BotAdmin) -> None
         await callback.answer(_("bot_config.not_found"), show_alert=True)
         return
 
-    text = f"*{_('bot_config.confirm_reset')}*\n\n"
-    text += f"*{_('bot_config.setting_label')}:* {item.display_name or item.key}\n"
-    text += _("bot_config.reset_to").format(default=item.default_value or _("bot_config.empty_value"))
+    text = f"<b>{_('bot_config.confirm_reset')}</b>\n\n"
+    text += f"<b>{_('bot_config.setting_label')}:</b> {_esc(item.display_name or item.key)}\n"
+    text += _("bot_config.reset_to").format(default=_esc(item.default_value or _("bot_config.empty_value")))
 
     await _edit_text_safe(callback.message, text, reply_markup=bot_config_confirm_keyboard(key, "reset"), parse_mode="HTML")
 
@@ -391,7 +393,7 @@ async def show_all_settings(callback: CallbackQuery, admin: BotAdmin) -> None:
         await callback.answer(_("bot_config.no_settings"), show_alert=True)
         return
 
-    lines = [f"*{_('bot_config.all_settings_title')}*", ""]
+    lines = [f"<b>{_('bot_config.all_settings_title')}</b>", ""]
 
     # Собираем все источники для динамической легенды
     sources_used: set[str] = set()
@@ -414,7 +416,7 @@ async def show_all_settings(callback: CallbackQuery, admin: BotAdmin) -> None:
         legend_parts.append(_("bot_config.legend_default_lower"))
 
     if legend_parts:
-        lines.append(f"_{' • '.join(legend_parts)}_")
+        lines.append(f"<i>{' • '.join(legend_parts)}</i>")
         lines.append("")
 
     # Выводим настройки
@@ -423,10 +425,10 @@ async def show_all_settings(callback: CallbackQuery, admin: BotAdmin) -> None:
             current_category = item.category.value
             emoji = CATEGORY_EMOJI.get(current_category, "📁")
             name = _cat_name(current_category)
-            lines.append(f"\n*{emoji} {name}*")
+            lines.append(f"\n<b>{emoji} {_esc(name)}</b>")
 
         source_icon = {"env": "🔒", "db": "💾", "default": "📋"}.get(source_key, "⚪")
-        lines.append(f"  {source_icon} {item.display_name or item.key}: `{display_value}`")
+        lines.append(f"  {source_icon} {_esc(item.display_name or item.key)}: <code>{_esc(display_value)}</code>")
 
     # Ограничиваем длину сообщения
     text = "\n".join(lines)

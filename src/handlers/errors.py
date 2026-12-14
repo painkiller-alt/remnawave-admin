@@ -1,3 +1,5 @@
+import re
+
 from aiogram.types.error_event import ErrorEvent
 from aiogram.utils.i18n import gettext as _
 
@@ -58,6 +60,8 @@ async def errors_handler(event: ErrorEvent) -> None:
             payload = update.callback_query.data
             # Для callback query показываем короткое сообщение (лимит 200 символов)
             short_message = _get_error_message(exc, include_code=True, include_hint=False)
+            # callback.answer показывает обычный текст, HTML-теги в алерте не рендерятся
+            short_message = re.sub(r"</?[a-zA-Z][^>]*>", "", short_message)
             # Обрезаем до 200 символов, если нужно
             if len(short_message) > 200:
                 short_message = short_message[:197] + "..."

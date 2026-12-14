@@ -9,6 +9,7 @@ from src.handlers.common import _edit_text_safe, _not_admin, _send_clean_message
 from src.handlers.state import PENDING_INPUT
 from src.keyboards.navigation import NavTarget, nav_row
 from src.utils.auth import BotAdmin
+from src.utils.formatters import _esc
 from shared.database import db_service
 from shared.logger import logger
 
@@ -155,16 +156,16 @@ async def cb_blocked_ips_menu(callback: CallbackQuery, admin: BotAdmin) -> None:
         total = 0
 
     if items:
-        lines = [f"*{_('blocked_ips.title')}*  ({total})", ""]
+        lines = [f"<b>{_('blocked_ips.title')}</b>  ({total})", ""]
         for item in items:
             ip_cidr = str(item.get("ip_cidr", "?"))
             reason = item.get("reason") or "—"
             added_by = item.get("added_by_username") or "?"
-            lines.append(f"• `{ip_cidr}` — {reason} (by {added_by})")
+            lines.append(f"• <code>{_esc(ip_cidr)}</code> — {_esc(reason)} (by {_esc(added_by)})")
         text = "\n".join(lines)
         kb = _blocked_ips_list_keyboard(items)
     else:
-        text = f"*{_('blocked_ips.title')}*\n\n{_('blocked_ips.empty')}"
+        text = f"<b>{_('blocked_ips.title')}</b>\n\n{_('blocked_ips.empty')}"
         kb = _blocked_ips_keyboard()
 
     await _edit_text_safe(callback.message, text, reply_markup=kb, parse_mode="HTML")

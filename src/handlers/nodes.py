@@ -27,6 +27,11 @@ from shared.logger import logger
 router = Router(name="nodes")
 
 
+def _prompt_text(key: str, **kwargs) -> str:
+    """Переводит промпт и экранирует значения для parse_mode="HTML"."""
+    return _(key).format(**{name: _esc(value) for name, value in kwargs.items()})
+
+
 async def _fetch_nodes_text(admin: BotAdmin | None = None) -> str:
     """Получает текст со списком нод (API для realtime, БД как fallback)."""
     try:
@@ -333,30 +338,30 @@ def _format_node_edit_snapshot(info: dict, t) -> str:
     """Форматирует снимок данных ноды для отображения при редактировании."""
     from src.utils.formatters import format_bytes, format_datetime
 
-    lines = [f"*{t('node.edit_title')}*"]
-    lines.append(f"  {t('node.edit_name')}: `{_esc(info.get('name', 'n/a'))}`")
-    lines.append(f"  {t('node.edit_address')}: `{_esc(info.get('address', 'n/a'))}`")
+    lines = [f"<b>{t('node.edit_title')}</b>"]
+    lines.append(f"  {t('node.edit_name')}: <code>{_esc(info.get('name', 'n/a'))}</code>")
+    lines.append(f"  {t('node.edit_address')}: <code>{_esc(info.get('address', 'n/a'))}</code>")
     port = info.get("port")
-    lines.append(f"  {t('node.edit_port')}: `{port if port else '—'}`")
+    lines.append(f"  {t('node.edit_port')}: <code>{_esc(port if port else '—')}</code>")
     country = info.get("countryCode")
-    lines.append(f"  {t('node.edit_country_code')}: `{country if country else '—'}`")
+    lines.append(f"  {t('node.edit_country_code')}: <code>{_esc(country if country else '—')}</code>")
     provider = info.get("provider", {})
     provider_name = provider.get("name", "—") if provider else "—"
-    lines.append(f"  {t('node.edit_provider')}: `{_esc(provider_name)}`")
+    lines.append(f"  {t('node.edit_provider')}: <code>{_esc(provider_name)}</code>")
     profile = info.get("configProfile", {})
     profile_name = profile.get("name", "—") if profile else "—"
-    lines.append(f"  {t('node.edit_config_profile')}: `{_esc(profile_name)}`")
+    lines.append(f"  {t('node.edit_config_profile')}: <code>{_esc(profile_name)}</code>")
     traffic_limit = info.get("trafficLimitBytes")
-    lines.append(f"  {t('node.edit_traffic_limit')}: `{format_bytes(traffic_limit) if traffic_limit else '—'}`")
+    lines.append(f"  {t('node.edit_traffic_limit')}: <code>{_esc(format_bytes(traffic_limit) if traffic_limit else '—')}</code>")
     notify_percent = info.get("notifyPercent")
-    lines.append(f"  {t('node.edit_notify_percent')}: `{notify_percent if notify_percent is not None else '—'}`")
+    lines.append(f"  {t('node.edit_notify_percent')}: <code>{_esc(notify_percent if notify_percent is not None else '—')}</code>")
     reset_day = info.get("trafficResetDay")
-    lines.append(f"  {t('node.edit_traffic_reset_day')}: `{reset_day if reset_day else '—'}`")
+    lines.append(f"  {t('node.edit_traffic_reset_day')}: <code>{_esc(reset_day if reset_day else '—')}</code>")
     multiplier = info.get("consumptionMultiplier")
-    lines.append(f"  {t('node.edit_consumption_multiplier')}: `{multiplier if multiplier else '—'}`")
+    lines.append(f"  {t('node.edit_consumption_multiplier')}: <code>{_esc(multiplier if multiplier else '—')}</code>")
     tags = info.get("tags", [])
     tags_str = ", ".join(tags) if tags else "—"
-    lines.append(f"  {t('node.edit_tags')}: `{_esc(tags_str)}`")
+    lines.append(f"  {t('node.edit_tags')}: <code>{_esc(tags_str)}</code>")
     return "\n".join(lines)
 
 
@@ -379,8 +384,9 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
             PENDING_INPUT[user_id] = ctx
             await _send_clean_message(
                 message,
-                _("node.prompt_address").format(name=data["name"]),
+                _prompt_text("node.prompt_address", name=data["name"]),
                 reply_markup=input_keyboard(action),
+                parse_mode="HTML",
             )
             return
 
@@ -388,8 +394,9 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
             if not text or len(text) < 2:
                 await _send_clean_message(
                     message,
-                    _("node.prompt_address").format(name=data.get("name", "")),
+                    _prompt_text("node.prompt_address", name=data.get("name", "")),
                     reply_markup=input_keyboard(action),
+                    parse_mode="HTML",
                 )
                 PENDING_INPUT[user_id] = ctx
                 return
@@ -408,8 +415,9 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                 keyboard = _node_config_profiles_keyboard(profiles)
                 await _send_clean_message(
                     message,
-                    _("node.prompt_config_profile").format(name=data["name"], address=data["address"]),
+                    _prompt_text("node.prompt_config_profile", name=data["name"], address=data["address"]),
                     reply_markup=keyboard,
+                    parse_mode="HTML",
                 )
             except Exception:
                 await _send_clean_message(message, _("errors.generic"), reply_markup=nodes_menu_keyboard(), parse_mode="HTML")
@@ -439,7 +447,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
             port_display = str(data["port"]) if data.get("port") else "—"
             await _send_clean_message(
                 message,
-                _("node.prompt_country").format(
+                _prompt_text("node.prompt_country",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port=port_display,
@@ -447,6 +455,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                     inbounds_count=len(data.get("selected_inbounds", [])),
                 ),
                 reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:country"),
+                parse_mode="HTML",
             )
             return
 
@@ -475,7 +484,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                 country_display = data.get("country_code", "—") or "—"
                 await _send_clean_message(
                     message,
-                    _("node.prompt_provider").format(
+                    _prompt_text("node.prompt_provider",
                         name=data.get("name", ""),
                         address=data.get("address", ""),
                         port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -484,6 +493,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                         inbounds_count=len(data.get("selected_inbounds", [])),
                     ),
                     reply_markup=keyboard,
+                    parse_mode="HTML",
                 )
             except Exception:
                 # Если провайдеры недоступны, пропускаем
@@ -493,7 +503,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                 country_display = data.get("country_code", "—") or "—"
                 await _send_clean_message(
                     message,
-                    _("node.prompt_traffic_tracking").format(
+                    _prompt_text("node.prompt_traffic_tracking",
                         name=data.get("name", ""),
                         address=data.get("address", ""),
                         port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -503,6 +513,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                         inbounds_count=len(data.get("selected_inbounds", [])),
                     ),
                     reply_markup=_node_yes_no_keyboard("node_create", "traffic_tracking"),
+                    parse_mode="HTML",
                 )
             return
 
@@ -529,7 +540,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
             limit_display = format_bytes(data["traffic_limit_bytes"]) if data.get("traffic_limit_bytes") else "—"
             await _send_clean_message(
                 message,
-                _("node.prompt_notify_percent").format(
+                _prompt_text("node.prompt_notify_percent",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -541,6 +552,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                     traffic_limit=limit_display,
                 ),
                 reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:notify_percent"),
+                parse_mode="HTML",
             )
             return
 
@@ -567,7 +579,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
             percent_display = str(data["notify_percent"]) if data.get("notify_percent") is not None else "—"
             await _send_clean_message(
                 message,
-                _("node.prompt_traffic_reset_day").format(
+                _prompt_text("node.prompt_traffic_reset_day",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -580,6 +592,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                     notify_percent=percent_display,
                 ),
                 reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:traffic_reset_day"),
+                parse_mode="HTML",
             )
             return
 
@@ -606,7 +619,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
             day_display = str(data["traffic_reset_day"]) if data.get("traffic_reset_day") else "—"
             await _send_clean_message(
                 message,
-                _("node.prompt_consumption_multiplier").format(
+                _prompt_text("node.prompt_consumption_multiplier",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -620,6 +633,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                     reset_day=day_display,
                 ),
                 reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:consumption_multiplier"),
+                parse_mode="HTML",
             )
             return
 
@@ -646,7 +660,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
             multiplier_display = str(data["consumption_multiplier"]) if data.get("consumption_multiplier") else "—"
             await _send_clean_message(
                 message,
-                _("node.prompt_tags").format(
+                _prompt_text("node.prompt_tags",
                     name=data.get("name", ""),
                     address=data.get("address", ""),
                     port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -661,6 +675,7 @@ async def _handle_node_create_input(message: Message, ctx: dict) -> None:
                     multiplier=multiplier_display,
                 ),
                 reply_markup=input_keyboard(action, allow_skip=True, skip_callback="input:skip:node_create:tags"),
+                parse_mode="HTML",
             )
             return
 
@@ -1119,10 +1134,11 @@ async def cb_nodes_actions(callback: CallbackQuery, admin: BotAdmin) -> None:
             # Показываем список инбаундов для выбора
             keyboard = _node_inbounds_keyboard(inbounds, [])
             await callback.message.edit_text(
-                _("node.prompt_inbounds").format(
+                _prompt_text("node.prompt_inbounds",
                     name=data.get("name", ""), address=data.get("address", ""), profile_name=data["profile_name"]
                 ),
                 reply_markup=keyboard,
+                parse_mode="HTML",
             )
         except Exception:
             await callback.message.edit_text(_("errors.generic"), reply_markup=nodes_menu_keyboard(), parse_mode="HTML")
@@ -1150,10 +1166,11 @@ async def cb_nodes_actions(callback: CallbackQuery, admin: BotAdmin) -> None:
         # Обновляем клавиатуру
         keyboard = _node_inbounds_keyboard(available, selected)
         await callback.message.edit_text(
-            _("node.prompt_inbounds").format(
+            _prompt_text("node.prompt_inbounds",
                 name=data.get("name", ""), address=data.get("address", ""), profile_name=data.get("profile_name", "")
             ),
             reply_markup=keyboard,
+            parse_mode="HTML",
         )
     elif action == "confirm_inbounds":
         # Подтверждение выбора инбаундов
@@ -1172,13 +1189,14 @@ async def cb_nodes_actions(callback: CallbackQuery, admin: BotAdmin) -> None:
         PENDING_INPUT[user_id] = ctx
 
         await callback.message.edit_text(
-            _("node.prompt_port").format(
+            _prompt_text("node.prompt_port",
                 name=data.get("name", ""),
                 address=data.get("address", ""),
                 profile_name=data.get("profile_name", ""),
                 inbounds_count=len(selected),
             ),
             reply_markup=input_keyboard("node_create", allow_skip=True, skip_callback="input:skip:node_create:port"),
+            parse_mode="HTML",
         )
     elif action == "select_provider":
         # Выбор провайдера
@@ -1196,7 +1214,7 @@ async def cb_nodes_actions(callback: CallbackQuery, admin: BotAdmin) -> None:
 
         provider_name = "—" if not provider_uuid else "—"  # Можно получить имя провайдера
         await callback.message.edit_text(
-            _("node.prompt_traffic_tracking").format(
+            _prompt_text("node.prompt_traffic_tracking",
                 name=data.get("name", ""),
                 address=data.get("address", ""),
                 port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -1206,6 +1224,7 @@ async def cb_nodes_actions(callback: CallbackQuery, admin: BotAdmin) -> None:
                 inbounds_count=len(data.get("selected_inbounds", [])),
             ),
             reply_markup=_node_yes_no_keyboard("node_create", "traffic_tracking"),
+            parse_mode="HTML",
         )
     elif action == "toggle_traffic_tracking":
         # Переключение отслеживания трафика
@@ -1223,7 +1242,7 @@ async def cb_nodes_actions(callback: CallbackQuery, admin: BotAdmin) -> None:
 
         tracking_display = _("node.yes") if data["is_traffic_tracking_active"] else _("node.no")
         await callback.message.edit_text(
-            _("node.prompt_traffic_limit").format(
+            _prompt_text("node.prompt_traffic_limit",
                 name=data.get("name", ""),
                 address=data.get("address", ""),
                 port=str(data.get("port", "—")) if data.get("port") else "—",
@@ -1234,6 +1253,7 @@ async def cb_nodes_actions(callback: CallbackQuery, admin: BotAdmin) -> None:
                 tracking=tracking_display,
             ),
             reply_markup=input_keyboard("node_create", allow_skip=True, skip_callback="input:skip:node_create:traffic_limit"),
+            parse_mode="HTML",
         )
     elif action == "bulk_profile":
         # Начинаем массовое изменение профилей конфигурации
@@ -1494,7 +1514,7 @@ async def cb_node_edit_field(callback: CallbackQuery, admin: BotAdmin) -> None:
                             button.callback_data = f"nef:provider:{provider_uuid}:{node_uuid}"
                         elif button.callback_data == "nodes:select_provider:none":
                             button.callback_data = f"nef:provider:none:{node_uuid}"
-            await callback.message.edit_text(_("node.prompt_provider"), reply_markup=keyboard)
+            await callback.message.edit_text(_("node.prompt_provider"), reply_markup=keyboard, parse_mode="HTML")
             return
         except Exception:
             await callback.message.edit_text(_("errors.generic"), reply_markup=node_edit_keyboard(node_uuid, back_to=back_to, admin=admin))
@@ -1517,7 +1537,7 @@ async def cb_node_edit_field(callback: CallbackQuery, admin: BotAdmin) -> None:
                     if button.callback_data and button.callback_data.startswith("nodes:select_profile:"):
                         profile_uuid = button.callback_data.split(":")[-1]
                         button.callback_data = f"nef:config_profile:{profile_uuid}:{node_uuid}"
-            await callback.message.edit_text(_("node.prompt_config_profile"), reply_markup=keyboard)
+            await callback.message.edit_text(_("node.prompt_config_profile"), reply_markup=keyboard, parse_mode="HTML")
             return
         except Exception:
             await callback.message.edit_text(_("errors.generic"), reply_markup=node_edit_keyboard(node_uuid, back_to=back_to, admin=admin))

@@ -14,7 +14,7 @@ from src.utils.auth import BotAdmin, resolve_admin
 from shared.internal_api import ApiClientError, UnauthorizedError, internal_api_client
 from src.services.asn_parser import ASNParser
 from shared.database import db_service
-from src.utils.formatters import build_bandwidth_stats, format_bytes, format_datetime, format_uptime
+from src.utils.formatters import _esc, build_bandwidth_stats, format_bytes, format_datetime, format_uptime
 from shared.logger import logger
 
 from src.handlers.nodes import _fetch_nodes_text
@@ -52,8 +52,8 @@ async def _fetch_health_text() -> str:
         # Panel 2.7+: runtimeMetrics replaces pm2Stats
         metrics = resp.get("runtimeMetrics") or resp.get("pm2Stats", [])
         if not metrics:
-            return f"*{_('health.title')}*\n\n{_('health.empty')}"
-        lines = [f"*{_('health.title')}*", ""]
+            return f"<b>{_('health.title')}</b>\n\n{_('health.empty')}"
+        lines = [f"<b>{_('health.title')}</b>", ""]
         for proc in metrics:
             # New format: runtimeMetrics
             if "instanceId" in proc:
@@ -63,16 +63,16 @@ async def _fetch_health_text() -> str:
                 el_delay = proc.get("eventLoopDelayMs", 0)
                 uptime_s = proc.get("uptime", 0)
                 uptime_h = uptime_s / 3600
-                lines.append(f"  • *{name}* (PID {proc.get('pid', '?')})")
-                lines.append(f"    RSS: `{rss}` | Heap: `{heap}` | EL: `{el_delay:.1f}ms`")
-                lines.append(f"    Uptime: `{uptime_h:.1f}h`")
+                lines.append(f"  • <b>{_esc(name)}</b> (PID {_esc(proc.get('pid', '?'))})")
+                lines.append(f"    RSS: <code>{_esc(rss)}</code> | Heap: <code>{_esc(heap)}</code> | EL: <code>{el_delay:.1f}ms</code>")
+                lines.append(f"    Uptime: <code>{uptime_h:.1f}h</code>")
             else:
                 # Legacy pm2Stats format
                 name = proc.get("name", "n/a")
                 cpu = proc.get("cpu", "—")
                 memory = proc.get("memory", "—")
-                lines.append(f"  • *{name}*")
-                lines.append(f"    CPU: `{cpu}%` | RAM: `{memory}`")
+                lines.append(f"  • <b>{_esc(name)}</b>")
+                lines.append(f"    CPU: <code>{_esc(cpu)}%</code> | RAM: <code>{_esc(memory)}</code>")
         return "\n".join(lines)
     except UnauthorizedError:
         return _("errors.unauthorized")
@@ -91,18 +91,18 @@ async def _fetch_panel_stats_text() -> str:
         online = res.get("onlineStats", {})
         nodes = res.get("nodes", {})
         status_counts = users.get("statusCounts", {}) or {}
-        status_str = ", ".join(f"`{k}`: *{v}*" for k, v in status_counts.items()) if status_counts else "—"
+        status_str = ", ".join(f"<code>{_esc(k)}</code>: <b>{_esc(v)}</b>" for k, v in status_counts.items()) if status_counts else "—"
 
         lines = [
-            f"*{_('stats.panel_title')}*",
+            f"<b>{_('stats.panel_title')}</b>",
             "",
-            f"*{_('stats.users_section')}*",
-            f"  {_('stats.users').format(total=users.get('totalUsers', '—'))}",
+            f"<b>{_('stats.users_section')}</b>",
+            f"  {_('stats.users').format(total=_esc(users.get('totalUsers', '—')))}",
             f"  {_('stats.status_counts').format(counts=status_str)}",
-            f"  {_('stats.online').format(now=online.get('onlineNow', '—'), day=online.get('lastDay', '—'), week=online.get('lastWeek', '—'))}",
+            f"  {_('stats.online').format(now=_esc(online.get('onlineNow', '—')), day=_esc(online.get('lastDay', '—')), week=_esc(online.get('lastWeek', '—')))}",
             "",
-            f"*{_('stats.infrastructure_section')}*",
-            f"  {_('stats.nodes').format(online=nodes.get('totalOnline', '—'))}",
+            f"<b>{_('stats.infrastructure_section')}</b>",
+            f"  {_('stats.nodes').format(online=_esc(nodes.get('totalOnline', '—')))}",
         ]
 
         # Статистика по хостам: единый источник — живой API панели,
@@ -121,7 +121,7 @@ async def _fetch_panel_stats_text() -> str:
                 total_hosts = hosts_stats.get("total", 0)
                 enabled_hosts = hosts_stats.get("enabled", 0)
                 disabled_hosts = hosts_stats.get("disabled", 0)
-            lines.append(f"  {_('stats.hosts').format(total=total_hosts, enabled=enabled_hosts, disabled=disabled_hosts)}")
+            lines.append(f"  {_('stats.hosts').format(total=_esc(total_hosts), enabled=_esc(enabled_hosts), disabled=_esc(disabled_hosts))}")
         except Exception:
             lines.append(f"  {_('stats.hosts').format(total='—', enabled='—', disabled='—')}")
 
@@ -144,25 +144,25 @@ async def _fetch_panel_stats_text() -> str:
                 disabled_nodes = nodes_stats.get("disabled", 0)
                 online_nodes = nodes_stats.get("connected", 0)
             lines.append(
-                f"  {_('stats.nodes_detailed').format(total=total_nodes, enabled=enabled_nodes, disabled=disabled_nodes, online=online_nodes)}"
+                f"  {_('stats.nodes_detailed').format(total=_esc(total_nodes), enabled=_esc(enabled_nodes), disabled=_esc(disabled_nodes), online=_esc(online_nodes))}"
             )
         except Exception:
             lines.append(f"  {_('stats.nodes_detailed').format(total='—', enabled='—', disabled='—', online='—')}")
 
         # Добавляем статистику по ресурсам
         lines.append("")
-        lines.append(f"*{_('stats.resources_section')}*")
+        lines.append(f"<b>{_('stats.resources_section')}</b>")
         try:
             templates_data = await internal_api_client.get_templates()
             templates = templates_data.get("response", {}).get("templates", [])
-            lines.append(f"  {_('stats.templates').format(count=len(templates))}")
+            lines.append(f"  {_('stats.templates').format(count=_esc(len(templates)))}")
         except Exception:
             lines.append(f"  {_('stats.templates').format(count='—')}")
 
         try:
             snippets_data = await internal_api_client.get_snippets()
             snippets = snippets_data.get("response", {}).get("snippets", [])
-            lines.append(f"  {_('stats.snippets').format(count=len(snippets))}")
+            lines.append(f"  {_('stats.snippets').format(count=_esc(len(snippets)))}")
         except Exception:
             lines.append(f"  {_('stats.snippets').format(count='—')}")
 
@@ -193,13 +193,13 @@ async def _fetch_server_stats_text() -> str:
         cpu_load = cpu.get("loadAverage") or cpu.get("load")
 
         lines = [
-            f"*{_('stats.server_title')}*",
+            f"<b>{_('stats.server_title')}</b>",
             "",
-            f"*{_('stats.system_section')}*",
-            f"  {_('stats.uptime').format(uptime=format_uptime(uptime))}",
+            f"<b>{_('stats.system_section')}</b>",
+            f"  {_('stats.uptime').format(uptime=_esc(format_uptime(uptime)))}",
             "",
-            f"*{_('stats.cpu_section')}*",
-            f"  {_('stats.cpu').format(cores=cpu.get('cores', '—'), physical=cpu.get('cores', '—'))}",
+            f"<b>{_('stats.cpu_section')}</b>",
+            f"  {_('stats.cpu').format(cores=_esc(cpu.get('cores', '—')), physical=_esc(cpu.get('cores', '—')))}",
         ]
 
         if cpu_usage is not None:
@@ -208,29 +208,29 @@ async def _fetch_server_stats_text() -> str:
                 if isinstance(usage_val, (int, float)):
                     lines.append(f"  {_('stats.cpu_usage').format(usage=f'{usage_val:.1f}')}")
                 else:
-                    lines.append(f"  {_('stats.cpu_usage').format(usage=cpu_usage)}")
+                    lines.append(f"  {_('stats.cpu_usage').format(usage=_esc(cpu_usage))}")
             except (ValueError, TypeError):
                 pass
 
         if cpu_load:
             try:
                 if isinstance(cpu_load, list):
-                    load_str = ", ".join(f"`{float(load):.2f}`" for load in cpu_load[:3] if load is not None)
+                    load_str = ", ".join(f"<code>{float(load):.2f}</code>" for load in cpu_load[:3] if load is not None)
                     if load_str:
                         lines.append(f"  {_('stats.cpu_load').format(load=load_str)}")
                 elif isinstance(cpu_load, (int, float)):
-                    lines.append(f"  {_('stats.cpu_load').format(load=f'`{float(cpu_load):.2f}`')}")
+                    lines.append(f"  {_('stats.cpu_load').format(load=f'<code>{float(cpu_load):.2f}</code>')}")
             except (ValueError, TypeError):
                 pass
 
         lines.append("")
-        lines.append(f"*{_('stats.memory_section')}*")
-        lines.append(f"  {_('stats.memory').format(used=format_bytes(mem_used), total=format_bytes(mem_total))}")
-        lines.append(f"  {_('stats.memory_percent').format(percent=f'{mem_percent:.1f}%')}")
+        lines.append(f"<b>{_('stats.memory_section')}</b>")
+        lines.append(f"  {_('stats.memory').format(used=_esc(format_bytes(mem_used)), total=_esc(format_bytes(mem_total)))}")
+        lines.append(f"  {_('stats.memory_percent').format(percent=_esc(f'{mem_percent:.1f}%'))}")
 
         mem_free = mem_total - mem_used
         if mem_free > 0:
-            lines.append(f"  {_('stats.memory_free').format(free=format_bytes(mem_free))}")
+            lines.append(f"  {_('stats.memory_free').format(free=_esc(format_bytes(mem_free)))}")
 
         return "\n".join(lines)
     except UnauthorizedError:
@@ -274,12 +274,12 @@ async def _fetch_extended_stats_text() -> str:
         online_week = online.get("lastWeek", 0)
 
         lines = [
-            f"*{_('stats.extended_title')}*",
+            f"<b>{_('stats.extended_title')}</b>",
             "",
         ]
 
         # === Секция активности пользователей ===
-        lines.append(f"*{_('stats.extended_activity_section')}*")
+        lines.append(f"<b>{_('stats.extended_activity_section')}</b>")
         
         # Определяем максимум для графиков активности
         max_online = max(online_now, online_day, online_week, 1)
@@ -311,7 +311,7 @@ async def _fetch_extended_stats_text() -> str:
         # === Секция распределения по статусам ===
         if status_counts:
             lines.append("")
-            lines.append(f"*{_('stats.extended_status_section')}*")
+            lines.append(f"<b>{_('stats.extended_status_section')}</b>")
             
             # Сортируем статусы для консистентного отображения
             sorted_statuses = sorted(status_counts.items(), key=lambda x: x[1], reverse=True)
@@ -330,12 +330,12 @@ async def _fetch_extended_stats_text() -> str:
                 emoji = status_emojis.get(status, "⚪")
                 bar = _create_bar_chart(count, max_status, 10)
                 percent = (count / total_users * 100) if total_users > 0 else 0
-                lines.append(f"  {emoji} {status}: `{count}` ({percent:.1f}%)")
+                lines.append(f"  {emoji} {_esc(status)}: <code>{count}</code> ({percent:.1f}%)")
                 lines.append(f"     {bar}")
 
         # === Секция инфраструктуры ===
         lines.append("")
-        lines.append(f"*{_('stats.extended_infra_section')}*")
+        lines.append(f"<b>{_('stats.extended_infra_section')}</b>")
 
         # Статистика нод: единый источник — живой API панели, БД — fallback.
         try:
@@ -397,7 +397,7 @@ async def _fetch_extended_stats_text() -> str:
 
         # === Сводка ===
         lines.append("")
-        lines.append(f"*{_('stats.extended_summary_section')}*")
+        lines.append(f"<b>{_('stats.extended_summary_section')}</b>")
         
         # Общая картина
         if total_users > 0:
@@ -428,23 +428,23 @@ async def _fetch_stats_text() -> str:
         online = res.get("onlineStats", {})
         nodes = res.get("nodes", {})
         status_counts = users.get("statusCounts", {}) or {}
-        status_str = ", ".join(f"`{k}`: *{v}*" for k, v in status_counts.items()) if status_counts else "—"
+        status_str = ", ".join(f"<code>{_esc(k)}</code>: <b>{_esc(v)}</b>" for k, v in status_counts.items()) if status_counts else "—"
 
         lines = [
-            f"*{_('stats.title')}*",
+            f"<b>{_('stats.title')}</b>",
             "",
-            f"*{_('stats.system_section')}*",
-            f"  {_('stats.uptime').format(uptime=format_uptime(res.get('uptime')))}",
-            f"  {_('stats.cpu').format(cores=cpu.get('cores', '—'), physical=cpu.get('cores', '—'))}",
-            f"  {_('stats.memory').format(used=format_bytes(mem.get('used')), total=format_bytes(mem.get('total')))}",
+            f"<b>{_('stats.system_section')}</b>",
+            f"  {_('stats.uptime').format(uptime=_esc(format_uptime(res.get('uptime'))))}",
+            f"  {_('stats.cpu').format(cores=_esc(cpu.get('cores', '—')), physical=_esc(cpu.get('cores', '—')))}",
+            f"  {_('stats.memory').format(used=_esc(format_bytes(mem.get('used'))), total=_esc(format_bytes(mem.get('total'))))}",
             "",
-            f"*{_('stats.users_section')}*",
-            f"  {_('stats.users').format(total=users.get('totalUsers', '—'))}",
+            f"<b>{_('stats.users_section')}</b>",
+            f"  {_('stats.users').format(total=_esc(users.get('totalUsers', '—')))}",
             f"  {_('stats.status_counts').format(counts=status_str)}",
-            f"  {_('stats.online').format(now=online.get('onlineNow', '—'), day=online.get('lastDay', '—'), week=online.get('lastWeek', '—'))}",
+            f"  {_('stats.online').format(now=_esc(online.get('onlineNow', '—')), day=_esc(online.get('lastDay', '—')), week=_esc(online.get('lastWeek', '—')))}",
             "",
-            f"*{_('stats.infrastructure_section')}*",
-            f"  {_('stats.nodes').format(online=nodes.get('totalOnline', '—'))}",
+            f"<b>{_('stats.infrastructure_section')}</b>",
+            f"  {_('stats.nodes').format(online=_esc(nodes.get('totalOnline', '—')))}",
         ]
 
         # Статистика по хостам: единый источник — живой API панели,
@@ -463,7 +463,7 @@ async def _fetch_stats_text() -> str:
                 total_hosts = hosts_stats.get("total", 0)
                 enabled_hosts = hosts_stats.get("enabled", 0)
                 disabled_hosts = hosts_stats.get("disabled", 0)
-            lines.append(f"  {_('stats.hosts').format(total=total_hosts, enabled=enabled_hosts, disabled=disabled_hosts)}")
+            lines.append(f"  {_('stats.hosts').format(total=_esc(total_hosts), enabled=_esc(enabled_hosts), disabled=_esc(disabled_hosts))}")
         except Exception:
             lines.append(f"  {_('stats.hosts').format(total='—', enabled='—', disabled='—')}")
 
@@ -486,25 +486,25 @@ async def _fetch_stats_text() -> str:
                 disabled_nodes = nodes_stats.get("disabled", 0)
                 online_nodes = nodes_stats.get("connected", 0)
             lines.append(
-                f"  {_('stats.nodes_detailed').format(total=total_nodes, enabled=enabled_nodes, disabled=disabled_nodes, online=online_nodes)}"
+                f"  {_('stats.nodes_detailed').format(total=_esc(total_nodes), enabled=_esc(enabled_nodes), disabled=_esc(disabled_nodes), online=_esc(online_nodes))}"
             )
         except Exception:
             lines.append(f"  {_('stats.nodes_detailed').format(total='—', enabled='—', disabled='—', online='—')}")
 
         # Добавляем статистику по ресурсам
         lines.append("")
-        lines.append(f"*{_('stats.resources_section')}*")
+        lines.append(f"<b>{_('stats.resources_section')}</b>")
         try:
             templates_data = await internal_api_client.get_templates()
             templates = templates_data.get("response", {}).get("templates", [])
-            lines.append(f"  {_('stats.templates').format(count=len(templates))}")
+            lines.append(f"  {_('stats.templates').format(count=_esc(len(templates)))}")
         except Exception:
             lines.append(f"  {_('stats.templates').format(count='—')}")
 
         try:
             snippets_data = await internal_api_client.get_snippets()
             snippets = snippets_data.get("response", {}).get("snippets", [])
-            lines.append(f"  {_('stats.snippets').format(count=len(snippets))}")
+            lines.append(f"  {_('stats.snippets').format(count=_esc(len(snippets)))}")
         except Exception:
             lines.append(f"  {_('stats.snippets').format(count='—')}")
 
@@ -690,11 +690,11 @@ async def _fetch_traffic_stats_text(start: str, end: str) -> str:
         start_display = start if len(start) == 10 else format_datetime(start.replace("Z", "+00:00"))
         
         lines = [
-            f"*{_('stats.traffic_title')}*",
+            f"<b>{_('stats.traffic_title')}</b>",
             "",
             _("stats.traffic_period").format(
-                start=start_display,
-                end=end_display,
+                start=_esc(start_display),
+                end=_esc(end_display),
             ),
         ]
 
@@ -721,13 +721,13 @@ async def _fetch_traffic_stats_text(start: str, end: str) -> str:
                     total_upload += node.get("totalUploadBytes", node.get("upload", 0))
 
             lines.append("")
-            lines.append(f"*{_('stats.traffic_summary')}*")
-            lines.append(_("stats.traffic_total").format(total=format_bytes(total_traffic)))
-            lines.append(_("stats.traffic_download").format(download=format_bytes(total_download)))
-            lines.append(_("stats.traffic_upload").format(upload=format_bytes(total_upload)))
+            lines.append(f"<b>{_('stats.traffic_summary')}</b>")
+            lines.append(_("stats.traffic_total").format(total=_esc(format_bytes(total_traffic))))
+            lines.append(_("stats.traffic_download").format(download=_esc(format_bytes(total_download))))
+            lines.append(_("stats.traffic_upload").format(upload=_esc(format_bytes(total_upload))))
 
             lines.append("")
-            lines.append(f"*{_('stats.traffic_by_node')}*")
+            lines.append(f"<b>{_('stats.traffic_by_node')}</b>")
             # Сортируем по трафику (по убыванию)
             # API возвращает данные с полем 'total' вместо 'totalTrafficBytes'
             sorted_nodes = sorted(nodes_usage, key=lambda x: x.get("total", x.get("totalTrafficBytes", 0)), reverse=True)
@@ -746,8 +746,8 @@ async def _fetch_traffic_stats_text(start: str, end: str) -> str:
                     upload_bytes = node.get("totalUploadBytes", node.get("upload", 0))
                 lines.append(
                     _("stats.traffic_node_item").format(
-                        nodeName=node_name,
-                        country=country,
+                        nodeName=_esc(node_name),
+                        country=_esc(country),
                         traffic=format_bytes(traffic_bytes),
                         download=format_bytes(download_bytes),
                         upload=format_bytes(upload_bytes),
@@ -850,10 +850,10 @@ async def _fetch_asn_sync_status_text() -> str:
             type_rows = await conn.fetch(query_types)
             
             lines = [
-                f"*{_('asn_sync.status_title')}*",
+                f"<b>{_('asn_sync.status_title')}</b>",
                 "",
-                f"{_('asn_sync.total_asn')}: *{total}*",
-                f"{_('asn_sync.active_asn')}: *{active}*",
+                f"{_('asn_sync.total_asn')}: <b>{total}</b>",
+                f"{_('asn_sync.active_asn')}: <b>{active}</b>",
             ]
             
             if last_sync:
@@ -869,7 +869,7 @@ async def _fetch_asn_sync_status_text() -> str:
             # Добавляем статистику по типам провайдеров
             if type_rows:
                 lines.append("")
-                lines.append(f"*{_('asn_sync.by_type')}:*")
+                lines.append(f"<b>{_('asn_sync.by_type')}:</b>")
                 
                 type_names = {
                     'isp': _('asn_sync.type_isp'),
@@ -889,7 +889,7 @@ async def _fetch_asn_sync_status_text() -> str:
                     provider_type = type_row['provider_type']
                     count = type_row['count']
                     type_name = type_names.get(provider_type, provider_type)
-                    lines.append(f"  {type_name}: *{count}*")
+                    lines.append(f"  {_esc(type_name)}: <b>{count}</b>")
             
             return "\n".join(lines)
             
@@ -971,11 +971,11 @@ async def cb_asn_sync_action(callback: CallbackQuery, admin: BotAdmin) -> None:
             stats = await parser_service.sync_russian_asn_database(limit=limit)
             
             # Формируем результат
-            result_text = f"*{_('asn_sync.completed')}*\n\n"
-            result_text += f"{_('asn_sync.total_processed')}: *{stats['total']}*\n"
-            result_text += f"{_('asn_sync.success')}: *{stats['success']}*\n"
-            result_text += f"{_('asn_sync.failed')}: *{stats['failed']}*\n"
-            result_text += f"{_('asn_sync.skipped')}: *{stats['skipped']}*"
+            result_text = f"<b>{_('asn_sync.completed')}</b>\n\n"
+            result_text += f"{_('asn_sync.total_processed')}: <b>{stats['total']}</b>\n"
+            result_text += f"{_('asn_sync.success')}: <b>{stats['success']}</b>\n"
+            result_text += f"{_('asn_sync.failed')}: <b>{stats['failed']}</b>\n"
+            result_text += f"{_('asn_sync.skipped')}: <b>{stats['skipped']}</b>"
             
             await _edit_text_safe(status_message, result_text, reply_markup=asn_sync_menu_keyboard(admin=admin), parse_mode="HTML")
             
@@ -984,7 +984,7 @@ async def cb_asn_sync_action(callback: CallbackQuery, admin: BotAdmin) -> None:
     
     except Exception as e:
         logger.error("Error during ASN sync: %s", e, exc_info=True)
-        error_text = f"{_('asn_sync.error')}: {str(e)}"
+        error_text = f"{_('asn_sync.error')}: {_esc(e)}"
         await _edit_text_safe(status_message, error_text, reply_markup=asn_sync_menu_keyboard(admin=admin), parse_mode="HTML")
 
 
@@ -1025,11 +1025,11 @@ async def _handle_asn_sync_custom_limit_input(message: Message, ctx: dict, admin
                 stats = await parser_service.sync_russian_asn_database(limit=limit)
                 
                 # Формируем результат
-                result_text = f"*{_('asn_sync.completed')}*\n\n"
-                result_text += f"{_('asn_sync.total_processed')}: *{stats['total']}*\n"
-                result_text += f"{_('asn_sync.success')}: *{stats['success']}*\n"
-                result_text += f"{_('asn_sync.failed')}: *{stats['failed']}*\n"
-                result_text += f"{_('asn_sync.skipped')}: *{stats['skipped']}*"
+                result_text = f"<b>{_('asn_sync.completed')}</b>\n\n"
+                result_text += f"{_('asn_sync.total_processed')}: <b>{stats['total']}</b>\n"
+                result_text += f"{_('asn_sync.success')}: <b>{stats['success']}</b>\n"
+                result_text += f"{_('asn_sync.failed')}: <b>{stats['failed']}</b>\n"
+                result_text += f"{_('asn_sync.skipped')}: <b>{stats['skipped']}</b>"
                 
                 await _edit_text_safe(status_message, result_text, reply_markup=asn_sync_menu_keyboard(admin=_admin), parse_mode="HTML")
                 
@@ -1038,7 +1038,7 @@ async def _handle_asn_sync_custom_limit_input(message: Message, ctx: dict, admin
         
         except Exception as e:
             logger.error("Error during ASN sync: %s", e, exc_info=True)
-            error_text = f"{_('asn_sync.error')}: {str(e)}"
+            error_text = f"{_('asn_sync.error')}: {_esc(e)}"
             await _edit_text_safe(status_message, error_text, reply_markup=asn_sync_menu_keyboard(admin=_admin), parse_mode="HTML")
     
     except ValueError:

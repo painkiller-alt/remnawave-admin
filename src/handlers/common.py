@@ -282,7 +282,7 @@ def _get_error_message(exc: Exception, include_code: bool = True, include_hint: 
         parts.append(f"\n💡 {hint}")
     
     if include_code and error_code:
-        parts.append(f"\n🔢 Код: `{error_code}`")
+        parts.append(f"\n🔢 Код: <code>{error_code}</code>")
     
     return "".join(parts)
 
